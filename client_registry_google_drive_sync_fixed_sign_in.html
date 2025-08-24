@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Client Registry (Blue Theme) – Google Drive Sync</title>
+  
+  <!-- Google Identity Services OAuth 2.0 (token client only) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  
+  <!-- SheetJS for Export to Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --blue-50:#eff6ff; --blue-100:#dbeafe; --blue-200:#bfdbfe; --blue-300:#93c5fd; --blue-400:#60a5fa; --blue-500:#3b82f6; --blue-600:#2563eb; --blue-700:#1d4ed8; --blue-800:#1e40af; --blue-900:#1e3a8a;
+      --bg:#0b1a3a; /* deep blue */
+      --card:#0f2559; /* card blue */
+      --accent:#3b82f6;
+      --text:#eaf2ff;
+      --muted:#b9c7e6;
+      --ring: rgba(59,130,246,.35);
+      --danger:#ef4444;
+      --success:#22c55e;
+      --warning:#f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(180deg, var(--bg), #0e234f 45%, #0d2a6a 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+    header {
+      display:flex; align-items:center; justify-content:space-between; gap:16px;
+      padding: 16px 18px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+      backdrop-filter: blur(6px);
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+    .select { appearance:none; border:1px solid rgba(255,255,255,.1); background: var(--card);
+      color: var(--text); padding: 10px 14px; border-radius: 12px; min-width: 240px;
+      outline: none; box-shadow: inset 0 0 0 2px transparent; transition: .2s box-shadow, .2s border-color;
+    }
+    .select:focus { box-shadow: 0 0 0 4px var(--ring); border-color: var(--blue-400); }
+
+    .card { margin-top: 20px; background: var(--card); border:1px solid rgba(255,255,255,.08);
+      border-radius: 18px; padding: 18px; box-shadow: 0 12px 30px rgba(0,0,0,.25);
+    }
+    .grid { display:grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+    .col-3 { grid-column: span 3; }
+    .col-4 { grid-column: span 4; }
+    .col-6 { grid-column: span 6; }
+    .col-12{ grid-column: span 12; }
+
+    label { display:block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input, textarea {
+      width:100%; padding: 10px 12px; border-radius: 12px; border:1px solid rgba(255,255,255,.1);
+      background: rgba(255,255,255,0.05); color: var(--text);
+      outline: none; transition:.2s box-shadow, .2s border-color;
+    }
+    input:focus, textarea:focus { box-shadow: 0 0 0 4px var(--ring); border-color: var(--blue-400); }
+    textarea { min-height: 80px; resize: vertical; }
+
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-top: 14px; }
+    .btn {
+      padding: 10px 14px; border-radius: 12px; border:1px solid transparent; cursor:pointer;
+      background: var(--accent); color: white; font-weight: 600; letter-spacing:.2px;
+      box-shadow: 0 6px 16px rgba(59,130,246,.3); transition:.15s transform, .15s filter, .2s box-shadow;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    .btn:active { transform: translateY(0); }
+    .btn.secondary { background: transparent; border-color: rgba(255,255,255,.15); color: var(--text); box-shadow: none; }
+    .btn.danger { background: var(--danger); box-shadow: 0 6px 16px rgba(239,68,68,.3); }
+    .btn.success{ background: var(--success); box-shadow: 0 6px 16px rgba(34,197,94,.3); }
+    .btn.warning{ background: var(--warning); color:black; box-shadow: 0 6px 16px rgba(245,158,11,.35); }
+
+    .hidden { display:none !important; }
+
+    /* Table */
+    table { width:100%; border-collapse: collapse; }
+    thead th { position: sticky; top:0; background: #14306b; z-index:1; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+    tbody tr:hover { background: rgba(255,255,255,.04); }
+    .table-wrap { max-height: 55vh; overflow:auto; border-radius: 14px; border:1px solid rgba(255,255,255,.08); }
+
+    /* Floating Chat */
+    .chat-fab {
+      position: fixed; right: 22px; bottom: 22px; width: 54px; height: 54px; border-radius: 50%;
+      background: var(--accent); color:white; display:grid; place-items:center; font-size: 22px; cursor:pointer;
+      box-shadow: 0 12px 25px rgba(59,130,246,.45); z-index: 30; border: none;
+    }
+    .chat-panel {
+      position: fixed; right: 22px; bottom: 86px; width: 320px; max-height: 60vh; background: var(--card);
+      border:1px solid rgba(255,255,255,.1); border-radius: 16px; overflow:hidden; display:flex; flex-direction: column; z-index: 29;
+      box-shadow: 0 16px 30px rgba(0,0,0,.35);
+    }
+    .chat-header { padding:10px 12px; background:#14306b; display:flex; align-items:center; justify-content:space-between; }
+    .chat-body { padding:10px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+    .chat-msg { background: rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); padding:8px 10px; border-radius: 10px; font-size: 13px; }
+    .chat-input { display:flex; gap:8px; padding:10px; border-top:1px solid rgba(255,255,255,.08); }
+    .chat-input input{ flex:1; }
+
+    .badge { padding: 6px 10px; border-radius: 999px; font-size: 12px; border:1px solid rgba(255,255,255,.2); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📘 Client Registry</h1>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+        <span id="authStatus" class="badge" title="Google Drive sync status">Not signed in</span>
+        <button class="btn secondary" id="btnSignIn">Sign in with Google</button>
+        <button class="btn secondary hidden" id="btnSignOut">Sign out</button>
+        <select id="formType" class="select" title="Select Form Type">
+          <option value="UDYAMREGISTRATION">Udyam Registration</option>
+          <option value="FORMC">Form-C</option>
+        </select>
+        <button class="btn secondary" id="btnShowList">List</button>
+      </div>
+    </header>
+
+    <!-- FORM CARD -->
+    <section id="formCard" class="card">
+      <div class="grid" id="formGrid"><!-- fields injected here --></div>
+      <div class="toolbar">
+        <button class="btn success" id="btnSave">Save</button>
+        <button class="btn secondary" id="btnClear">Clear</button>
+        <button class="btn warning" id="btnSync" title="Force sync to Google Drive">Sync</button>
+      </div>
+    </section>
+
+    <!-- LIST CARD -->
+    <section id="listCard" class="card hidden">
+      <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap: wrap;">
+        <div style="display:flex; gap:10px; align-items:center;">
+          <label for="listFilter" style="margin:0;">Filter:</label>
+          <select id="listFilter" class="select">
+            <option value="UDYAMREGISTRATION">Udyam Registration</option>
+            <option value="FORMC">Form-C</option>
+          </select>
+          <input id="searchInput" placeholder="Search (name, mobile, reference...)" />
+        </div>
+        <div class="toolbar" style="margin:0;">
+          <button class="btn" id="btnExport">Export to Excel</button>
+          <button class="btn secondary" id="btnBack">Back to Form</button>
+        </div>
+      </div>
+      <div class="table-wrap" style="margin-top:12px;">
+        <table>
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Floating Chat -->
+  <button class="chat-fab" id="chatFab" title="Chat / Notes">💬</button>
+  <div class="chat-panel hidden" id="chatPanel">
+    <div class="chat-header">
+      <strong>Quick Notes</strong>
+      <button class="btn secondary" id="chatClear" style="padding:6px 10px;">Clear</button>
+    </div>
+    <div class="chat-body" id="chatBody"></div>
+    <div class="chat-input">
+      <input id="chatText" placeholder="Type a note and press Enter" />
+      <button class="btn" id="chatSend">Send</button>
+    </div>
+  </div>
+
+  <script>
+    // ======= 🔧 CONFIG – REPLACE WITH YOUR GOOGLE OAUTH CLIENT ID =======
+    const CLIENT_ID = "144543946156-kqva0krpi4n2mckl5fi9kj0j31ri6qud.apps.googleusercontent.com"; // change if needed
+    const SCOPES = 'https://www.googleapis.com/auth/drive.file'; // create/read/write files created by this app
+    const DRIVE_FILE_NAME = 'Client_Registry_Data.json';
+
+    // ======= Field Definitions =======
+    const FIELD_SETS = {
+      UDYAMREGISTRATION: [
+        {key:'sno', label:'S. No.', type:'number', readonly:true},
+        {key:'date', label:'Date', type:'date'},
+        {key:'reference', label:'Reference'},
+        {key:'clientName', label:'Client Name'},
+        {key:'fatherName', label:'Father Name'},
+        {key:'firmName', label:'Firm Name'},
+        {key:'mobileNo', label:'Mobile No.'},
+        {key:'aadhaarNo', label:'Aadhaar No.'},
+        {key:'panNo', label:'PAN No.'},
+        {key:'bankAcNo', label:'Bank A/C No.'},
+        {key:'udyamNo', label:'Udyam No.'},
+        {key:'cost', label:'Cost', type:'number', step:'0.01'},
+        {key:'billed', label:'Billed', type:'number', step:'0.01'},
+        {key:'gpl', label:'GPL', type:'number', step:'0.01'},
+        {key:'paidToSir', label:'Paid to Sir', type:'number', step:'0.01'},
+        {key:'npl', label:'NPL', type:'number', step:'0.01'},
+        {key:'note', label:'Note', type:'textarea', span:12}
+      ],
+      FORMC: [
+        {key:'sno', label:'S. No.', type:'number', readonly:true},
+        {key:'date', label:'Date', type:'date'},
+        {key:'reference', label:'Reference'},
+        {key:'clientName', label:'Client Name'},
+        {key:'fatherName', label:'Father Name'},
+        {key:'firmName', label:'Firm Name'},
+        {key:'mobileNo', label:'Mobile No.'},
+        {key:'aadhaarNo', label:'Aadhaar No.'},
+        {key:'establishmentLicenseNo', label:'Establishment License No.'},
+        {key:'cost', label:'Cost', type:'number', step:'0.01'},
+        {key:'billed', label:'Billed', type:'number', step:'0.01'},
+        {key:'gpl', label:'GPL', type:'number', step:'0.01'},
+        {key:'paidToSir', label:'Paid to Sir', type:'number', step:'0.01'},
+        {key:'npl', label:'NPL', type:'number', step:'0.01'},
+        {key:'note', label:'Note', type:'textarea', span:12}
+      ]
+    };
+
+    // ======= DOM =======
+    const formType = document.getElementById('formType');
+    const formGrid = document.getElementById('formGrid');
+    const formCard = document.getElementById('formCard');
+    const listCard = document.getElementById('listCard');
+    const btnShowList = document.getElementById('btnShowList');
+    const btnSave = document.getElementById('btnSave');
+    const btnClear = document.getElementById('btnClear');
+    const btnBack = document.getElementById('btnBack');
+    const listFilter = document.getElementById('listFilter');
+    const tableHead = document.getElementById('tableHead');
+    const tableBody = document.getElementById('tableBody');
+    const btnExport = document.getElementById('btnExport');
+    const searchInput = document.getElementById('searchInput');
+    const btnSync = document.getElementById('btnSync');
+
+    // Auth
+    const btnSignIn = document.getElementById('btnSignIn');
+    const btnSignOut = document.getElementById('btnSignOut');
+    const authStatus = document.getElementById('authStatus');
+
+    // Chat
+    const chatFab = document.getElementById('chatFab');
+    const chatPanel = document.getElementById('chatPanel');
+    const chatBody = document.getElementById('chatBody');
+    const chatText = document.getElementById('chatText');
+    const chatSend = document.getElementById('chatSend');
+    const chatClear = document.getElementById('chatClear');
+
+    // ======= Local Cache (for fast UI + offline) =======
+    const CACHE_KEY = 'clientRegistryCacheV3';
+    function getCache(){ try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || []; } catch { return []; } }
+    function setCache(arr){ localStorage.setItem(CACHE_KEY, JSON.stringify(arr)); }
+
+    // ======= Google Drive Auth & API =======
+    let tokenClient = null;
+    let accessToken = null;
+    let driveFileId = null;
+
+    function setAuthUI(signedIn){
+      authStatus.textContent = signedIn ? 'Signed in · Drive Sync ON' : 'Not signed in';
+      btnSignIn.classList.toggle('hidden', signedIn);
+      btnSignOut.classList.toggle('hidden', !signedIn);
+    }
+
+    window.onload = () => {
+      // OAuth 2.0 token client for Drive scope
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: async (tokenResponse) => {
+          accessToken = tokenResponse.access_token;
+          setAuthUI(true);
+          await loadFromDrive();
+          renderForm();
+        }
+      });
+      renderForm();
+    };
+
+    btnSignIn.addEventListener('click', () => {
+      tokenClient.requestAccessToken({ prompt: 'consent' });
+    });
+
+    btnSignOut.addEventListener('click', () => {
+      if (!accessToken) return;
+      google.accounts.oauth2.revoke(accessToken, () => {
+        accessToken = null; driveFileId = null; setAuthUI(false);
+        alert('Signed out. Local cache still available.');
+      });
+    });
+
+    async function driveRequest(url, options={}){
+      if (!accessToken) throw new Error('Not signed in');
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(`Drive API error ${res.status}: ${t}`);
+      }
+      return res;
+    }
+
+    async function findOrCreateFile(){
+      // Try to find by exact name & type
+      const q = encodeURIComponent(
+        `name = '${DRIVE_FILE_NAME}' and mimeType='application/json' and trashed = false`
+      );
+      const res = await driveRequest(
+        `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc`
+      );
+      const data = await res.json();
+      if (data.files && data.files.length){
+        driveFileId = data.files[0].id;
+        return driveFileId;
+      }
+      // Create with empty array if missing
+      const initContent = JSON.stringify([]);
+      const metadata = { name: DRIVE_FILE_NAME, mimeType: 'application/json' };
+      const body = buildMultipartBody(metadata, initContent);
+      const createRes = await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+        method: 'POST',
+        headers: { 'Content-Type': body.type },
+        body
+      });
+      const created = await createRes.json();
+      driveFileId = created.id;
+      return driveFileId;
+    }
+
+    async function loadFromDrive(){
+      try {
+        await findOrCreateFile();
+        const res = await driveRequest(`https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`);
+        const text = await res.text();
+        const arr = JSON.parse(text || '[]');
+        setCache(arr);
+      } catch (e){
+        console.error(e);
+        alert('Could not load from Google Drive. Using local cache.\n' + e.message);
+      }
+    }
+
+    async function saveToDrive(){
+      try {
+        if (!driveFileId) await findOrCreateFile();
+        const metadata = { name: DRIVE_FILE_NAME, mimeType: 'application/json' };
+        const content = JSON.stringify(getCache());
+        const body = buildMultipartBody(metadata, content);
+        await driveRequest(`https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=multipart`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': body.type },
+          body
+        });
+        toast('Synced to Google Drive');
+      } catch (e){
+        console.error(e);
+        alert('Drive sync failed: ' + e.message);
+      }
+    }
+
+    function buildMultipartBody(metadataObj, content){
+      const boundary = '-------' + Math.random().toString(36).slice(2);
+      const delimiter = `--${boundary}\r\n`;
+      const closeDelim = `\r\n--${boundary}--`;
+      const body = new Blob([
+        delimiter,
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify(metadataObj),
+        '\r\n',
+        delimiter,
+        'Content-Type: application/json\r\n\r\n',
+        content,
+        closeDelim
+      ], { type: `multipart/related; boundary=${boundary}` });
+      return body;
+    }
+
+    function toast(msg){
+      const el = document.createElement('div');
+      el.textContent = msg;
+      el.style.position='fixed'; el.style.bottom='20px'; el.style.left='50%'; el.style.transform='translateX(-50%)';
+      el.style.background='rgba(0,0,0,.75)'; el.style.color='white'; el.style.padding='10px 14px'; el.style.borderRadius='10px'; el.style.zIndex='9999';
+      document.body.appendChild(el); setTimeout(()=>el.remove(), 1600);
+    }
+
+    // ======= Helpers =======
+    function getAll(){ return getCache(); }
+    function setAll(arr){ setCache(arr); }
+
+    function nextSNo(type){
+      const arr = getAll().filter(r=>r.type===type);
+      const max = arr.reduce((m,r)=>Math.max(m, Number(r.sno||0)), 0);
+      return max + 1;
+    }
+
+    // ======= Form Rendering & CRUD =======
+    let editId = null; // record id when editing
+
+    function renderForm(){
+      formGrid.innerHTML = '';
+      const type = formType.value;
+      const fields = FIELD_SETS[type];
+
+      fields.forEach(f => {
+        const colSpan = f.span === 12 ? 'col-12' : (f.span === 6 ? 'col-6' : 'col-4');
+        const wrap = document.createElement('div');
+        wrap.className = colSpan;
+        const id = `fld_${f.key}`;
+        wrap.innerHTML = `
+          <label for="${id}">${f.label}</label>
+          ${f.type === 'textarea' ?
+            `<textarea id="${id}" ${f.readonly?'readonly':''}></textarea>` :
+            `<input id="${id}" type="${f.type||'text'}" ${f.step?`step="${f.step}"`:''} ${f.readonly?'readonly':''} />`
+          }
+        `;
+        formGrid.appendChild(wrap);
+      });
+
+      // Defaults
+      const dateEl = document.getElementById('fld_date');
+      if (dateEl && !dateEl.value) {
+        dateEl.value = new Date().toISOString().slice(0,10);
+      }
+      const snoEl = document.getElementById('fld_sno');
+      if (snoEl) snoEl.value = nextSNo(type);
+
+      // Reset edit state
+      if (!editId) btnSave.textContent = 'Save';
+    }
+
+    function readFormValues(){
+      const type = formType.value;
+      const fields = FIELD_SETS[type];
+      const rec = { type, id: editId || uuid() };
+      fields.forEach(f => {
+        const el = document.getElementById(`fld_${f.key}`);
+        rec[f.key] = (el?.value ?? '').trim();
+      });
+      return rec;
+    }
+  
+    function uuid() {
+      if (crypto.randomUUID) return crypto.randomUUID();
+      // Fallback for older browsers
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    function fillForm(rec){
+      formType.value = rec.type;
+      renderForm();
+      const fields = FIELD_SETS[rec.type];
+      fields.forEach(f => {
+        const el = document.getElementById(`fld_${f.key}`);
+        if (el) el.value = rec[f.key] ?? '';
+      });
+      editId = rec.id;
+      btnSave.textContent = 'Update';
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+
+    function clearForm(){
+      editId = null;
+      renderForm();
+    }
+
+    function saveRecord(){
+      const rec = readFormValues();
+      if (!rec.clientName) { alert('Client Name is required'); return; }
+      if (!rec.date) { alert('Date is required'); return; }
+      if (!rec.sno) { rec.sno = nextSNo(rec.type); }
+
+      const all = getAll();
+      const i = all.findIndex(x => x.id === rec.id);
+      if (i >= 0) { all[i] = rec; } else { all.push(rec); }
+      setAll(all);
+      toast('Saved locally');
+      clearForm();
+      // try background sync
+      if (accessToken) saveToDrive();
+    }
+
+    // ======= List Rendering =======
+    function renderTable(){
+      const type = listFilter.value;
+      const fields = FIELD_SETS[type];
+      const headers = [...fields, {key:'__actions', label:'Actions'}];
+      tableHead.innerHTML = '<tr>' + headers.map(h=>`<th>${h.label || ''}</th>`).join('') + '</tr>';
+
+      const q = searchInput.value.trim().toLowerCase();
+      const rows = getAll()
+        .filter(r=>r.type===type)
+        .filter(r => {
+          if (!q) return true;
+          const hay = [r.clientName, r.mobileNo, r.reference, r.firmName, r.aadhaarNo, r.panNo, r.udyamNo, r.establishmentLicenseNo, r.note]
+            .filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        })
+        .sort((a,b)=> Number(a.sno||0) - Number(b.sno||0));
+
+      tableBody.innerHTML = rows.map(r => {
+        const tds = fields.map(f => `<td>${escapeHtml(r[f.key] ?? '')}</td>`).join('');
+        return `<tr>
+          ${tds}
+          <td>
+            <button class="btn secondary" data-action="edit" data-id="${r.id}" style="padding:6px 10px;">Edit</button>
+            <button class="btn danger" data-action="del" data-id="${r.id}" style="padding:6px 10px;">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function handleTableClick(e){
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      const action = btn.getAttribute('data-action');
+      const all = getAll();
+      const rec = all.find(x=>x.id===id);
+      if (!rec) return;
+      if (action === 'edit'){
+        formCard.classList.remove('hidden');
+        listCard.classList.add('hidden');
+        fillForm(rec);
+      } else if (action === 'del'){
+        if (confirm('Delete this record?')){
+          setAll(all.filter(x=>x.id!==id));
+          renderTable();
+          if (accessToken) saveToDrive();
+        }
+      }
+    }
+
+    function escapeHtml(str){
+      return String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    // ======= Export =======
+    function exportCurrentToExcel(){
+      const type = listFilter.value;
+      const fields = FIELD_SETS[type];
+      const rows = getAll().filter(r=>r.type===type).sort((a,b)=> Number(a.sno||0) - Number(b.sno||0));
+      const data = [ fields.map(f=>f.label) ];
+      rows.forEach(r => data.push(fields.map(f => r[f.key] ?? '')));
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, type === 'FORMC' ? 'Form-C' : 'Udyam');
+      const fileName = `Client_Registry_${type}_${new Date().toISOString().slice(0,10)}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+    }
+
+    // ======= Chat (Quick Notes) =======
+    const CHAT_KEY = 'clientRegistryChatV1';
+    function getChat(){ try { return JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { return []; } }
+    function setChat(arr){ localStorage.setItem(CHAT_KEY, JSON.stringify(arr)); }
+    function renderChat(){
+      const msgs = getChat();
+      chatBody.innerHTML = msgs.map(m => `<div class="chat-msg"><div style="opacity:.7; font-size:11px;">${new Date(m.ts).toLocaleString()}</div>${escapeHtml(m.text)}</div>`).join('');
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }
+    function sendChat(){
+      const text = chatText.value.trim();
+      if (!text) return;
+      const msgs = getChat();
+      msgs.push({ ts: Date.now(), text });
+      setChat(msgs);
+      chatText.value = '';
+      renderChat();
+    }
+
+    // ======= Events =======
+    formType.addEventListener('change', renderForm);
+    btnSave.addEventListener('click', saveRecord);
+    btnClear.addEventListener('click', clearForm);
+
+    btnShowList.addEventListener('click', () => {
+      listFilter.value = formType.value;
+      formCard.classList.add('hidden');
+      listCard.classList.remove('hidden');
+      renderTable();
+    });
+
+    btnBack.addEventListener('click', () => {
+      listCard.classList.add('hidden');
+      formCard.classList.remove('hidden');
+      window.scrollTo({top:0, behavior:'smooth'});
+    });
+
+    listFilter.addEventListener('change', renderTable);
+    searchInput.addEventListener('input', renderTable);
+    tableBody.addEventListener('click', handleTableClick);
+    btnExport.addEventListener('click', exportCurrentToExcel);
+    btnSync.addEventListener('click', () => { if (accessToken) saveToDrive(); else alert('Sign in first'); });
+
+    chatFab.addEventListener('click', () => {
+      chatPanel.classList.toggle('hidden');
+      if (!chatPanel.classList.contains('hidden')) renderChat();
+    });
+    chatSend.addEventListener('click', sendChat);
+    chatText.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); sendChat(); }});
+    chatClear.addEventListener('click', ()=>{ if (confirm('Clear all notes?')){ setChat([]); renderChat(); }});
+  </script>
+
+  <!--
+  ==========================
+  🚀 HOW TO SET UP GOOGLE DRIVE SYNC
+  ==========================
+  1) Host this file over HTTP (OAuth does not work from file:// or Google Drive preview). Options:
+     • Quick local server (Windows):
+       - Save this file as client_registry.html
+       - Open Command Prompt in that folder and run:  python -m http.server 8080
+       - Open http://localhost:8080/client_registry.html
+     • Or host on GitHub Pages / Netlify / any static web host.
+
+  2) Create OAuth 2.0 Client ID:
+     • Go to https://console.cloud.google.com/
+     • Create a project → Enable APIs & Services → Enable "Google Drive API"
+     • OAuth consent screen: set up for External (Testing is fine)
+     • Create Credentials → OAuth Client ID → Web application
+     • Authorized JavaScript origins: add your origin, e.g., http://localhost:8080
+     • Copy the Client ID and paste into CLIENT_ID above.
+
+  3) Reload the page → Click "Sign in with Google" → allow Drive access
+  4) The app will create/find a file named Client_Registry_Data.json in your Drive root and sync your records there.
+  5) Use Export to Excel from the List screen for .xlsx files.
+  -->
+</body>
+</html>
